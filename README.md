@@ -1,6 +1,6 @@
 # Frost ❄️
 
-Frost is an app for people using AWS SSO.
+Frost is a macOS menu bar app for AWS IAM Identity Center sessions. This fork is based on [Frost by Zohar Zilberman](https://github.com/popen2/frost) and distributed under [Apache 2.0](LICENSE).
 
 AWS SSO requires users to run the `aws sso login` command every once in while to refresh their credentials. Also, users have to setup their workstations by running `aws configure sso` and answering a bunch of questions.
 
@@ -12,69 +12,69 @@ When using [AWS SSO with federation](https://docs.aws.amazon.com/singlesignon/la
 
 ## Documentation
 
-Full documentation lives at
-[popen2.github.io/frost/docs](https://popen2.github.io/frost/docs/) — a page per
-feature, every setting, and a reference for the files Frost touches:
+Read the [documentation](docs/docs/index.html) for signing in, managing profiles, choosing settings, and finding local files and logs.
 
--   [Getting started](https://popen2.github.io/frost/docs/getting-started.html)
-    and [platforms & updates](https://popen2.github.io/frost/docs/platforms.html)
--   [Credential refresh](https://popen2.github.io/frost/docs/credential-refresh.html)
-    and [signing in](https://popen2.github.io/frost/docs/login.html)
--   [Profile names](https://popen2.github.io/frost/docs/profiles.html) and
-    [the `~/.aws/config` file](https://popen2.github.io/frost/docs/aws-config.html)
--   Integrations: [EKS discovery](https://popen2.github.io/frost/docs/eks.html)
-    and the [bundled IAM authenticator](https://popen2.github.io/frost/docs/authenticator.html)
--   [Settings](https://popen2.github.io/frost/docs/settings.html),
-    [security & privacy](https://popen2.github.io/frost/docs/security.html),
-    [files & locations](https://popen2.github.io/frost/docs/files.html) and
-    [troubleshooting](https://popen2.github.io/frost/docs/troubleshooting.html)
+## Install and update manually
 
-The rest of this file is the short version.
+Frost requires **macOS 13 Ventura or later**. Apple Silicon is the primary target, with an Intel ZIP also available. Download the matching archive from the [fork's releases](https://github.com/FelipeGerolomo/frost/releases), unzip it, and move `Frost.app` to Applications. For an update, quit Frost and replace the existing copy. Developer ID signing and notarization depend on how the release was built.
 
-## Platforms
+This fork removes Windows and Linux support, the automatic updater, the external Help link, EKS and Kubernetes discovery, and the bundled IAM authenticator. It leaves existing Kubernetes files and contexts alone.
 
-Frost runs on macOS, Windows and Linux.
+## Build locally
 
-| Platform | Architectures        | Download                      | Updates            |
-| -------- | -------------------- | ----------------------------- | ------------------ |
-| macOS    | Apple Silicon, Intel | `.zip` (signed and notarized) | In place           |
-| Windows  | x86-64, ARM64        | `.exe` installer              | In place           |
-| Linux    | x86-64, ARM64        | `.zip`                        | Re-download        |
+Use Node.js 22.12 or later and npm on macOS. Build from `develop` or your feature branch.
 
-Grab a build from the
-[downloads page](https://popen2.github.io/frost/download.html).
+```sh
+npm ci
+npm run build
+npm run lint
+npm run test:overlay
+npm run test:auto-approve
+npm run make -- --arch arm64
+```
 
-**macOS 13 (Ventura) or later is required.** Frost 0.1 and earlier ran on
-Monterey; Electron 44 dropped it, so macOS 12 machines should stay on the last
-release built against Electron 43 rather than updating.
+The app is in `out/Frost-darwin-arm64/` and the ZIP is under `out/make/zip/darwin/arm64/`. Use `--arch x64` for Intel. Local builds work without production signing credentials. Use `npm start` after building to run from the checkout.
 
-Frost updates itself in place on macOS and Windows. Electron's `autoUpdater`
-has no Linux implementation, so **Linux builds do not self-update** — check the
-downloads page and replace the app to upgrade.
+## Branches and upstream synchronization
 
-Two Windows notes:
+`main` is the upstream mirror. `develop` is the fork's permanent integration branch. Branch from `develop` for customizations and open every customization PR into `develop`. Keep fork commits off `main`.
 
--   The Windows builds are **not code-signed**, so SmartScreen warns the first
-    time you run the installer — choose *More info* → *Run anyway*.
--   The ARM64 build is a native ARM64 app, but the
-    [AWS IAM Authenticator](https://github.com/kubernetes-sigs/aws-iam-authenticator)
-    it bundles has no ARM64 Windows release, so that one helper runs emulated.
-    It is a short-lived process `kubectl` invokes when talking to EKS, so this
-    is not something you should be able to notice.
+To incorporate upstream changes, fetch and fast-forward `main` first. Review any unexpected divergence before continuing.
+
+```sh
+git fetch upstream
+
+git switch main
+git merge --ff-only upstream/main
+git push origin main
+
+git switch develop
+git pull --ff-only origin develop
+git switch -c chore/sync-upstream
+git merge main
+git push -u origin chore/sync-upstream
+```
+
+Resolve conflicts on the sync branch before pushing. Keep the macOS-only build and the deliberate removal of the updater, external services, and EKS integration. Open the sync PR into `develop`.
+
+Once the fork changes are merged and CI has updated the draft, start the fork's release workflow explicitly on `develop`:
+
+```sh
+gh workflow run release.yaml --repo FelipeGerolomo/frost --ref develop
+```
+
+The workflow packages both macOS architectures and publishes the draft against the revision it built. Fork drafts use `vfrost-<version>` tags so the upstream version-stamping step on `main` cannot build them. Enable the `sign` input only when the fork has the Apple signing and notarization secrets. The upstream mirror still contains upstream workflow definitions, so select `develop` in the Actions UI for a fork release.
 
 ## The App Window
 
-Frost runs in the menu bar (macOS) or the notification area (Windows and
-Linux). Opening it from the tray menu — or with the global hotkey, or by
-clicking the tray icon on Windows and Linux — shows a settings window with
-everything in one place:
+Open **Settings…** from the snowflake in the menu bar to configure Frost or inspect a refresh.
 
 -   **Login** — the AWS SSO start URL and region. This is all Frost needs to
     get started.
 -   **Behavior** — whether Frost refreshes credentials automatically or just
     notifies you, whether the AWS login page opens in a Frost window or in your
     default browser (where passkeys and password managers work), whether Frost
-    approves the sign-in for you (see below), plus the global refresh hotkey (`⌘⇧R` on macOS, `Ctrl+Shift+R` elsewhere, rebindable). A
+    approves the sign-in for you (see below), plus the global refresh hotkey (`⌘⇧R` by default, rebindable). A
     **Test** button fires a sample notification, which is also how you grant
     Frost notification permission on macOS the first time, and **Clear
     Cookies** wipes the cookies and local storage the in-app login window keeps
@@ -84,13 +84,10 @@ everything in one place:
     to erase it immediately.
 -   **Credentials** — current token status, the accounts and permission sets you
     can access, and a **Refresh Now** button.
--   **EKS** — the clusters discovered on the last scan.
 -   **Activity** — a log of recent refresh runs. Open any run to see each step
-    (token, profiles, EKS discovery), what it found, and the error if it failed.
+    (token and profiles), what it found, and the error if it failed.
 
-Frost has no backend. Your token, profiles, and run history are stored in a
-local configuration file and nothing is transmitted anywhere — no analytics, no
-telemetry, no crash reporting.
+Frost stores settings, run history, logs, and the AWS CLI's SSO cache locally. It uses AWS IAM Identity Center OIDC and Portal APIs to authenticate and discover accounts and roles. Sign-in can contact the AWS access portal, your identity provider, and resources those pages require. The installed app has no app-owned analytics, update checks, or remote diagnostic uploads. The profiles and cache remain compatible with tools that read AWS CLI v2's standard SSO files, including AWS SDKs, CDK, and Terraform.
 
 ## Automatic Approval
 
@@ -215,11 +212,6 @@ In the example above, if the `ACME Testing` account is mainly used in `eu-west-1
 
 ## Sharing `~/.aws/config` With Other Tools
 
-This document writes AWS and kubectl paths the POSIX way. On Windows they are
-under your user profile just the same — `~/.aws/config` is
-`%UserProfile%\.aws\config`, `~/.kube/config` is `%UserProfile%\.kube\config` —
-which is exactly where the AWS CLI and kubectl look for them.
-
 Frost doesn't own your `~/.aws/config` file, it only owns the profiles it wrote there. Every profile Frost generates is marked with a comment:
 
 ```ini
@@ -240,13 +232,3 @@ A few consequences worth knowing:
 -   **Upgrading from an older version doesn't duplicate anything.** Older versions of Frost overwrote the whole file and wrote no marker. On the first refresh after upgrading, any unmarked profile whose name and contents are exactly what Frost would generate is adopted (marked as Frost's) instead of being added a second time.
 -   **Deleting the marker takes the profile back.** Frost will stop updating or removing that profile. Note that it also stops keeping it in sync with AWS SSO.
 -   **Frost never overwrites a profile it doesn't own.** If a profile you wrote yourself happens to have the same name as a generated one, Frost keeps yours and skips writing its own (it logs a warning when this happens).
-
-## EKS Cluster Discovery
-
-In addition to refreshing credentials automatically, Frost will scan for EKS clusters every time it obtains new credentials. The clusters will be saved in `~/.kube/config`.
-
-The scan works by getting the list of regions, then trying to list EKS clusters in each region with every profile detected from AWS SSO.
-
-This method may result in some errors as it makes sense that some profiles don't have access to EKS. This is fine as only successful calls to `eks:DescribeCluster` will result in an entry in `~/.kube/config`.
-
-Authentication to the clusters uses a copy of [AWS IAM Authenticator](https://github.com/kubernetes-sigs/aws-iam-authenticator) embedded within the app. This allows using the app without installing AWS CLI.

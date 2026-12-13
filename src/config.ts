@@ -61,23 +61,6 @@ export const config = new Store({
         lastError: {
             type: ["string", "null"],
         },
-        clusters: {
-            type: "array",
-            items: {
-                type: "object",
-                properties: {
-                    name: {
-                        type: "string",
-                    },
-                    profile: {
-                        type: "string",
-                    },
-                    region: {
-                        type: "string",
-                    },
-                },
-            },
-        },
         profiles: {
             type: "array",
             items: {

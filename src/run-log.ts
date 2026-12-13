@@ -8,14 +8,6 @@ export interface ProfileEntry {
     roles: { roleName: string; profileName: string }[];
 }
 
-export interface EksEntry {
-    profileName: string;
-    regionName: string;
-    status: "success" | "error";
-    clusters: string[];
-    error?: string;
-}
-
 export interface TokenStep {
     type: "token";
     status: "in-progress" | "success" | "error";
@@ -29,14 +21,7 @@ export interface ProfilesStep {
     accounts: ProfileEntry[];
 }
 
-export interface EksStep {
-    type: "eks";
-    status: "in-progress" | "success" | "error";
-    error?: string;
-    entries: EksEntry[];
-}
-
-export type RunStep = TokenStep | ProfilesStep | EksStep;
+export type RunStep = TokenStep | ProfilesStep;
 
 export interface RunLog {
     runId: string;
@@ -169,36 +154,6 @@ export function completeProfilesStep(
     if (step) {
         step.status = status;
         step.accounts = accounts;
-        if (error) step.error = error;
-    }
-    saveRun();
-}
-
-export function startEksStep() {
-    if (!currentRun) return;
-    const step: EksStep = { type: "eks", status: "in-progress", entries: [] };
-    currentRun.steps.push(step);
-    saveRun();
-}
-
-export function addEksEntry(entry: EksEntry) {
-    if (!currentRun) return;
-    const step = currentRun.steps.find(
-        (s) => s.type === "eks"
-    ) as EksStep | undefined;
-    if (step) {
-        step.entries.push(entry);
-    }
-    saveRun();
-}
-
-export function completeEksStep(status: "success" | "error", error?: string) {
-    if (!currentRun) return;
-    const step = currentRun.steps.find(
-        (s) => s.type === "eks"
-    ) as EksStep | undefined;
-    if (step) {
-        step.status = status;
         if (error) step.error = error;
     }
     saveRun();

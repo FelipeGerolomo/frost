@@ -29,7 +29,6 @@ import {
 import { refreshProfiles } from "./profiles.js";
 import { writeSsoConfig } from "./aws-config.js";
 import { updateTrayIcon } from "./tray.js";
-import { updateKubeConfig } from "./aws-eks.js";
 import { attachLoginIndicator } from "./login-indicator.js";
 import { attachAutoApprove } from "./auto-approve.js";
 import { formatHotkey } from "./hotkey.js";
@@ -207,11 +206,7 @@ function canRefreshUnattended(): boolean {
  * Whether somebody is at the machine, as far as the platform will say. Read
  * whenever it matters rather than once per run: a ten-minute login can start
  * with nobody there and end with the user watching it.
- *
- * getSystemIdleTime() is unimplemented on some Linux sessions, where it either
- * throws or reports 0. Both read as "here", which keeps the plain behaviour —
- * Frost opens the login page and lets the user find it — rather than waiting
- * for a signal that is never coming.
+ * If macOS cannot report idle time, let the login page surface as usual.
  */
 function isUserPresent(): boolean {
     try {
@@ -351,8 +346,7 @@ export async function refresh() {
         await saveToken(userConfig, newToken);
         setNextTokenRefresh();
 
-        const profiles = await refreshProfiles();
-        await updateKubeConfig(profiles);
+        await refreshProfiles();
 
         consecutiveFailures = 0;
         completeRun("success");
@@ -393,8 +387,8 @@ function hasValidToken(): boolean {
  * three outcomes want three different answers instead.
  */
 function scheduleAfterFailure(err: unknown, attemptStartedAtMs: number) {
-    // The token step succeeded and something afterwards (profiles, EKS) did
-    // not. The credentials are good, so stay on the ordinary expiry schedule:
+    // Profile refresh failed after the token was renewed. The credentials
+    // are good, so stay on the ordinary expiry schedule:
     // an error retry here would re-run getNewToken() and put a login page on
     // screen every minute for a failure that has nothing to do with logging in.
     if (hasValidToken()) {
@@ -561,7 +555,7 @@ async function getNewToken(
             // behind it would come too late. The dock can catch up after.
             window.show();
             window.focus();
-            if (app.dock) app.dock.show();
+            app.dock?.show();
         } catch (err) {
             log.error(
                 "[getNewToken] Could not show the login window: %s",
@@ -695,7 +689,7 @@ async function getNewToken(
             await openInBrowser();
         } else {
             log.debug("[getNewToken] Opening login window (silent=%s)", silent);
-            if (!silent && app.dock) await app.dock.show();
+            if (!silent) await app.dock?.show();
 
             window = new BrowserWindow({
                 width: 550,

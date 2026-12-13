@@ -11,7 +11,7 @@ set -euo pipefail
 assets=()
 while IFS= read -r -d '' asset; do
     assets+=("${asset}")
-done < <(find out/make -type f -print0)
+done < <(find out/make/zip/darwin -type f -name '*.zip' -print0)
 
 if [ ${#assets[@]} -eq 0 ]; then
     echo "::error::No distributables found under out/make"

@@ -1,6 +1,5 @@
 import { app, globalShortcut, Notification } from "electron";
 import log from "electron-log/main";
-import { updateElectronApp } from "update-electron-app";
 import { updateTrayIcon } from "./tray.js";
 import {
     setNextTokenRefresh,
@@ -16,11 +15,6 @@ import {
 import { pruneHistory } from "./run-log.js";
 import { openDashboard, setupIpc } from "./window.js";
 import { formatHotkey } from "./hotkey.js";
-import {
-    handleSquirrelStartup,
-    setAppUserModelId,
-    setOpenAtLogin,
-} from "./squirrel.js";
 import {
     configureLogging,
     logStartupBanner,
@@ -64,16 +58,6 @@ async function main() {
     log.info("[main] =================== Starting app ===================");
     logStartupBanner();
 
-    // Squirrel runs the app to have it install/remove its own shortcuts. Those
-    // launches must do nothing else and exit, so this comes before any setup.
-    if (await handleSquirrelStartup()) {
-        log.info("[main] Handled Squirrel event, exiting");
-        return;
-    }
-
-    // Frost lives in the tray with no window of its own, so on Windows and
-    // Linux a second launch would just add a second tray icon nobody asked
-    // for. Hand the click to the instance that is already running instead.
     if (!app.requestSingleInstanceLock()) {
         log.info("[main] Another instance is already running, exiting");
         app.quit();
@@ -84,7 +68,6 @@ async function main() {
         openDashboard();
     });
 
-    setAppUserModelId();
     config.set("isWorking", false);
 
     // One-time migration: lastRun → runHistory. The key is deleted afterwards so
@@ -105,19 +88,13 @@ async function main() {
     pruneHistory();
     sweepOldLogs();
 
-    updateElectronApp({
-        logger: log,
-    });
-
     await app.whenReady();
     log.debug("[main] App ready");
 
-    if (app.dock) {
-        app.dock.hide();
-    }
+    app.dock?.hide();
 
     app.on("window-all-closed", () => {
-        if (app.dock) app.dock.hide();
+        app.dock?.hide();
     });
 
     app.on("will-quit", () => {
@@ -164,7 +141,7 @@ async function main() {
     setNextTokenRefresh();
     updateTrayIcon(openDashboard);
 
-    setOpenAtLogin(true);
+    app.setLoginItemSettings({ openAtLogin: true });
 }
 
 // Before startCatching and before main(), so the very first line written -

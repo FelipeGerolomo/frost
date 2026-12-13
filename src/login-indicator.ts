@@ -211,11 +211,7 @@ export async function attachLoginIndicator(
         // The toast lives inside the window, so if the user has tabbed away,
         // ask for their attention until they come back or the wait ends.
         if (!window.isFocused()) {
-            if (app.dock) {
-                bounceId = app.dock.bounce("critical");
-            } else {
-                window.flashFrame(true);
-            }
+            bounceId = app.dock?.bounce("critical") ?? null;
         }
     };
 
@@ -229,7 +225,6 @@ export async function attachLoginIndicator(
         }
         if (window.isDestroyed() || contents.isDestroyed()) return;
 
-        if (!app.dock) window.flashFrame(false);
         contents.off("page-title-updated", holdTitle);
         window.setTitle(contents.getTitle());
     };

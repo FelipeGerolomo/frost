@@ -5,13 +5,6 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <title>Frost</title>
-  <script>
-    // Stamped before the stylesheet is applied so the platform-specific rules
-    // below never flash the wrong chrome. Only macOS gets the frameless
-    // window (see openDashboard() in window.ts); Windows and Linux keep their
-    // native title bar, so the drag strip has to go.
-    document.documentElement.dataset.platform = frost.platform;
-  </script>
   <style>
     /* ── Colour tokens ───────────────────────────────────────────────────── */
     :root {
@@ -88,7 +81,7 @@
     body {
       display: flex;
       flex-direction: column;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
       font-size: 13px;
       color: var(--text);
       background: var(--bg);
@@ -97,28 +90,12 @@
     }
 
     /* ── Title-bar strip ─────────────────────────────────────────────────── */
-    /* Only macOS hides its title bar, so only macOS needs a strip to stand in
-       for it (clearing the traffic lights and giving the window a drag
-       handle). Elsewhere the native title bar is present and this would just
-       be 36px of dead space above the real one. */
     .titlebar {
       height: 36px;
       flex-shrink: 0;
       -webkit-app-region: drag;
       background: linear-gradient(to right, var(--sidebar-bg) 178px, var(--bg) 178px);
     }
-
-    html:not([data-platform="darwin"]) .titlebar { display: none; }
-
-    /* Without the strip the sidebar starts at the very top of the client
-       area, which is too tight - and dragging the window is the native title
-       bar's job again. */
-    html:not([data-platform="darwin"]) .sidebar {
-      padding-top: 14px;
-      -webkit-app-region: no-drag;
-    }
-
-    html:not([data-platform="darwin"]) .panels { padding-top: 20px; }
 
     /* ── App layout ──────────────────────────────────────────────────────── */
     .layout {
@@ -338,7 +315,7 @@
     }
 
     code {
-      font-family: "SF Mono", "Menlo", "Cascadia Mono", Consolas, monospace;
+      font-family: "SF Mono", "Menlo", monospace;
       font-size: 11px;
       background: var(--badge-bg);
       padding: 1.5px 5px;
@@ -418,7 +395,7 @@
     .status-label-sub  { font-size: 12px; color: var(--text-2); margin-top: 2px; }
 
     .error-box {
-      font-family: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+      font-family: "SF Mono", Menlo, monospace;
       font-size: 11px;
       color: var(--error);
       background: var(--error-bg);
@@ -467,7 +444,7 @@
 
     .account-info { flex: 1; min-width: 0; }
     .account-name { font-size: 13px; font-weight: 600; letter-spacing: -0.1px; }
-    .account-id { font-size: 11px; color: var(--text-2); font-family: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace; margin-top: 1px; }
+    .account-id { font-size: 11px; color: var(--text-2); font-family: "SF Mono", Menlo, monospace; margin-top: 1px; }
 
     .account-roles { display: none; padding: 2px 16px 12px 57px; }
     .account-row.open + .account-roles { display: grid; }
@@ -486,7 +463,7 @@
     .pmap-arrow { font-size: 11px; color: var(--text-3); }
     .pmap-name {
       justify-self: start;
-      font-family: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+      font-family: "SF Mono", Menlo, monospace;
       font-size: 11.5px;
       font-weight: 600;
       padding: 2.5px 8px;
@@ -525,36 +502,6 @@
     .badge.e { background: var(--error-bg);   color: var(--error);   }
     .badge.w { background: var(--warning-bg); color: var(--warning); }
     .badge.p { background: var(--accent-dim); color: var(--accent);  }
-
-    /* ── EKS table ───────────────────────────────────────────────────────── */
-    .eks-table { width: 100%; border-collapse: collapse; }
-    .eks-table th {
-      text-align: left;
-      padding: 9px 16px;
-      font-size: 10.5px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-2);
-      background: var(--card-alt);
-    }
-    .eks-table td {
-      padding: 11px 16px;
-      font-size: 12.5px;
-      position: relative;
-    }
-    .eks-table tr + tr td::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 16px; right: 0;
-      height: 1px;
-      background: var(--sep);
-    }
-    .eks-table tbody tr { transition: background 0.1s ease; }
-    .eks-table tbody tr:hover td, .eks-table tr:hover td { background: var(--hover); }
-    .mono { font-family: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; }
-    .region-tag { background: rgba(48,176,199,0.12); color: #1E9CB0; padding: 2.5px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
-    @media (prefers-color-scheme: dark) { .region-tag { color: #64D2E0; background: rgba(100,210,224,0.14); } }
 
     /* ── History run entries ─────────────────────────────────────────────── */
     details.run-entry {
@@ -699,7 +646,7 @@
     }
 
     .hotkey-pill {
-      font-family: "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace;
+      font-family: "SF Mono", Menlo, monospace;
       font-size: 12.5px;
       font-weight: 600;
       padding: 6px 16px;
@@ -835,12 +782,6 @@
             <svg viewBox="0 0 20 20"><path d="M10 2a4 4 0 00-4 4v2H5a2 2 0 00-2 2v7a2 2 0 002 2h10a2 2 0 002-2v-7a2 2 0 00-2-2h-1V6a4 4 0 00-4-4zm2 6V6a2 2 0 10-4 0v2h4zm-2 3a1 1 0 011 1v2a1 1 0 11-2 0v-2a1 1 0 011-1z"/></svg>
           </span>
           Credentials
-        </div>
-        <div class="nav-item" data-tab="eks">
-          <span class="nav-icon">
-            <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.5"/><path d="M10 1a9 9 0 100 18A9 9 0 0010 1zm0 2a7 7 0 110 14A7 7 0 0110 3zm0 2a5 5 0 100 10A5 5 0 0010 5zm0 2a3 3 0 110 6 3 3 0 010-6z"/></svg>
-          </span>
-          EKS
         </div>
         <div class="nav-item" data-tab="history">
           <span class="nav-icon">
@@ -1116,21 +1057,6 @@
       </div>
     </div>
 
-    <!-- ── EKS ── -->
-    <div class="panel" id="panel-eks">
-      <div class="page-head">
-        <h1>EKS Clusters</h1>
-        <p>Kubernetes clusters discovered across your accounts.</p>
-      </div>
-      <div id="eks-content">
-        <div class="empty">
-          <div class="empty-icon">⎈</div>
-          <div class="empty-title">No clusters discovered</div>
-          <div class="empty-body">Run a credential refresh to scan all regions for EKS clusters.</div>
-        </div>
-      </div>
-    </div>
-
     <!-- ── Activity ── -->
     <div class="panel" id="panel-history">
       <!-- List view -->
@@ -1348,26 +1274,6 @@ function updateCredentials(state) {
   }
 }
 
-// ── EKS ─────────────────────────────────────────────────────────────────────
-
-function updateEks(state) {
-  const clusters = state.clusters || [];
-  const el = document.getElementById('eks-content');
-
-  if (!clusters.length) {
-    el.innerHTML = `<div class="empty"><div class="empty-icon">⎈</div><div class="empty-title">No clusters discovered</div><div class="empty-body">Run a credential refresh to scan all regions for EKS clusters.</div></div>`;
-    return;
-  }
-
-  const regions = new Set(clusters.map(c=>c.region)).size;
-  let html = `<div class="section"><div class="section-title">${clusters.length} Cluster${clusters.length!==1?'s':''} across ${regions} Region${regions!==1?'s':''}</div><div class="section-body"><table class="eks-table"><thead><tr><th>Cluster</th><th>Profile</th><th>Region</th></tr></thead><tbody>`;
-  for (const c of clusters) {
-    html += `<tr><td style="font-weight:600">${esc(c.name)}</td><td><span class="pmap-name">${esc(c.profile)}</span></td><td><span class="region-tag">${esc(c.region)}</span></td></tr>`;
-  }
-  html += `</tbody></table></div></div>`;
-  el.innerHTML = html;
-}
-
 // ── Activity ─────────────────────────────────────────────────────────────────
 
 let runHistory = [];
@@ -1477,7 +1383,7 @@ function renderActivityList() {
 
 function renderLogStep(step) {
   const sc = scClass(step.status);
-  const names = { token:'Token Refresh', profiles:'Profile Refresh', eks:'EKS Discovery' };
+  const names = { token:'Token Refresh', profiles:'Profile Refresh' };
 
   if (step.type === 'token') {
     const msg = step.status==='success' ? 'Device authorization flow completed.' : step.status==='in-progress' ? 'Waiting for browser authorization…' : (step.error||'Authorization failed.');
@@ -1511,37 +1417,6 @@ function renderLogStep(step) {
     </details>`;
   }
 
-  if (step.type === 'eks') {
-    const entries = step.entries||[];
-    const found   = entries.filter(e=>e.clusters.length>0);
-    const errors  = entries.filter(e=>e.status==='error');
-    const total   = found.reduce((s,e)=>s+e.clusters.length,0);
-
-    const byRegion = new Map();
-    for (const e of found) {
-      if (!byRegion.has(e.regionName)) byRegion.set(e.regionName,[]);
-      byRegion.get(e.regionName).push(e);
-    }
-
-    let inner = '';
-    for (const [region, ents] of byRegion) {
-      const cnt = ents.reduce((s,e)=>s+e.clusters.length,0);
-      inner += `<details class="log-child" open>
-        <summary>
-          <span class="region-tag">${esc(region)}</span>
-          <span class="badge s" style="margin-left:4px">${cnt} cluster${cnt!==1?'s':''}</span>
-          <span class="log-child-chevron">▶</span>
-        </summary>
-        ${ents.map(e=>e.clusters.map(c=>`<div class="log-leaf-row"><span style="font-weight:600">${esc(c)}</span><span class="pmap-name">${esc(e.profileName)}</span></div>`).join('')).join('')}
-      </details>`;
-    }
-    if (!inner) inner = `<div class="log-leaf-row" style="color:var(--text-3)">No clusters found.${errors.length?` ${errors.length} regions returned access errors (normal if permissions are scoped).`:''}</div>`;
-
-    return `<details class="log-group" ${total>0?'open':''}>
-      <summary class="log-summary"><div class="step-dot ${sc}"></div><strong>${names.eks}</strong><span style="font-size:12px;color:var(--text-2);margin-left:4px">${total} cluster${total!==1?'s':''} found${errors.length?` · ${errors.length} access error${errors.length!==1?'s':''}`:''}</span><span class="log-chevron">▶</span></summary>
-      <div class="log-body">${inner}</div>
-    </details>`;
-  }
   return '';
 }
 
@@ -1557,23 +1432,9 @@ const HOTKEY_MAC = {
   CommandOrControl:'⌘', CmdOrCtrl:'⌘', Command:'⌘', Cmd:'⌘',
   Control:'⌃', Ctrl:'⌃', Option:'⌥', Alt:'⌥', Shift:'⇧', Super:'⌘', Meta:'⌘',
 };
-const HOTKEY_PC = {
-  CommandOrControl:'Ctrl', CmdOrCtrl:'Ctrl', Command:'Win', Cmd:'Win',
-  Control:'Ctrl', Option:'Alt', Super:'Win', Meta:'Win',
-};
-const IS_MAC = frost.platform === 'darwin';
-
 function fmtHotkey(a) {
-  const parts = String(a || '').split('+');
-  return IS_MAC
-    ? parts.map(p => HOTKEY_MAC[p] || p).join('')
-    : parts.map(p => HOTKEY_PC[p] || p).join('+');
+  return String(a || '').split('+').map(p => HOTKEY_MAC[p] || p).join('');
 }
-
-// The markup carries the macOS rendering of the default hotkey; correct it for
-// this platform now rather than letting the wrong glyphs sit there until the
-// first state push arrives.
-document.getElementById('hotkey-pill').textContent = fmtHotkey(curBehavior.refreshHotkey);
 
 function radioWithValue(name, value) {
   return Array.from(document.querySelectorAll(`input[name=${name}]`))
@@ -1668,11 +1529,7 @@ document.addEventListener('keydown', async e => {
   if (['Control','Meta','Alt','Shift','CapsLock'].includes(e.key)) return;
 
   const parts = [];
-  // CmdOrCtrl is Cmd on macOS and Ctrl elsewhere, so it is what either
-  // platform's primary modifier should record as. The Windows key is a
-  // separate modifier and only reaches metaKey off the Mac.
-  if (IS_MAC ? (e.metaKey || e.ctrlKey) : e.ctrlKey) parts.push('CmdOrCtrl');
-  if (!IS_MAC && e.metaKey) parts.push('Super');
+  if (e.metaKey || e.ctrlKey) parts.push('CmdOrCtrl');
   if (e.altKey)  parts.push('Alt');
   if (e.shiftKey) parts.push('Shift');
   const KEY_MAP = { ArrowUp:'Up', ArrowDown:'Down', ArrowLeft:'Left', ArrowRight:'Right', ' ':'Space', Enter:'Return' };
@@ -1719,7 +1576,6 @@ function apply(state) {
   populateBehavior(state);
   populatePrivacy(state);
   updateCredentials(state);
-  updateEks(state);
   updateHistory(state);
 }
 

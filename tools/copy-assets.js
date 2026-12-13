@@ -19,7 +19,7 @@ const dist = join(root, "dist");
 
 /** A directory under `src/`, and a pattern for the file names to copy. */
 const RULES = [
-    { dir: "icons", name: /^TrayIcon.*\.png$/, recursive: true },
+    { dir: "icons", name: /^TrayIcon(?:Empty|Full)\.Template(?:@2x)?\.png$/, recursive: true },
     { dir: ".", name: /^dashboard\.html$/, recursive: false },
 ];
 

@@ -27,16 +27,14 @@ export interface DashboardState {
     expiresAt?: string;
     lastError?: string | null;
     profiles: StoredProfile[];
-    clusters: { name: string; profile: string; region: string }[];
     runHistory: RunLog[];
     behaviorConfig: BehaviorConfig;
 }
 
 /**
- * A single refresh writes to the store many times (one per run-log step, plus
- * one per discovered EKS cluster), and each write would otherwise push a full
- * state update to the renderer. Coalesce them so the dashboard re-renders at
- * most once per tick.
+ * A single refresh writes to the store multiple times, and each write would
+ * otherwise push a full state update. Coalesce these updates so the renderer
+ * redraws at most once per tick.
  */
 const STATE_PUSH_DEBOUNCE_MS = 100;
 
@@ -57,13 +55,12 @@ function getState(): DashboardState {
         expiresAt: config.get("expiresAt") as string | undefined,
         lastError: config.get("lastError") as string | null | undefined,
         profiles: (config.get("profiles") as StoredProfile[]) || [],
-        clusters:
-            (config.get("clusters") as {
-                name: string;
-                profile: string;
-                region: string;
-            }[]) || [],
-        runHistory: (config.get("runHistory") as RunLog[]) || [],
+        runHistory: ((config.get("runHistory") as RunLog[]) || []).map((run) => ({
+            ...run,
+            steps: (run.steps ?? []).filter(
+                (step) => step.type === "token" || step.type === "profiles"
+            ),
+        })),
         behaviorConfig:
             (config.get("behaviorConfig") as BehaviorConfig | undefined) ||
             DEFAULT_BEHAVIOR,
@@ -230,7 +227,7 @@ export function openDashboard() {
     }
 
     log.info("[openDashboard] Opening dashboard window");
-    if (app.dock) app.dock.show();
+    app.dock?.show();
 
     dashboardWindow = new BrowserWindow({
         width: 760,
@@ -238,17 +235,8 @@ export function openDashboard() {
         minWidth: 620,
         minHeight: 500,
         title: "Frost",
-        // The inset traffic lights are a macOS affordance. On Windows
-        // `hiddenInset` degrades to `hidden`, which takes the title bar away
-        // without putting the minimise/maximise/close buttons anywhere — the
-        // window ends up closable only with Alt+F4. Everywhere else keeps the
-        // native frame; dashboard.html drops its drag strip to match.
-        ...(process.platform === "darwin"
-            ? {
-                  titleBarStyle: "hiddenInset" as const,
-                  trafficLightPosition: { x: 12, y: 12 },
-              }
-            : {}),
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: 12, y: 12 },
         center: true,
         webPreferences: {
             // The renderer gets no Node and no direct ipcRenderer; everything

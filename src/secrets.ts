@@ -12,17 +12,13 @@ const PREFIX = "enc:v1:";
 let warnedUnavailable = false;
 
 function available(): boolean {
-    // On Linux this depends on a working libsecret/kwallet; on a headless or
-    // keyring-less box there is nowhere to put a key. Storing the token in the
-    // clear is worse than storing it encrypted, but far better than refusing to
-    // log in at all, so fall back and say so.
     if (safeStorage.isEncryptionAvailable()) {
         return true;
     }
     if (!warnedUnavailable) {
         warnedUnavailable = true;
         log.warn(
-            "[secrets] OS keyring unavailable, storing credentials unencrypted"
+            "[secrets] macOS Keychain unavailable, storing credentials unencrypted"
         );
     }
     return false;

@@ -1,44 +1,37 @@
 name: 🚀 Release Version
 
-# Run from the Actions tab; this is the whole release.
-#
-# Immutable releases are enabled on this repository: publishing freezes a
-# release, assets included, and every later upload gets `422 Cannot upload
-# assets to an immutable release`. So the order has to be build, upload to the
-# draft, publish last - which is why this workflow publishes rather than a human
-# clicking Publish in the UI. v0.3.0 and v0.3.1 shipped with no assets at all by
-# doing it the other way round, and neither can be repaired.
-
+# Build the selected develop revision, then publish its draft after both ZIPs
+# are attached. Publishing an immutable release seals its files.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: >-
-          Draft release to build and publish, e.g. v0.3.2. Empty means the
-          newest draft.
+        description: Draft release tag (empty uses the latest develop draft)
         required: false
         type: string
+      sign:
+        description: Use the fork's Developer ID and notarization credentials
+        type: boolean
+        default: false
 
-# The matrix jobs all upload into the same draft.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
   prep:
-    name: 🔖 Resolve draft release
-    runs-on: ubuntu-latest
+    name: Resolve develop release
+    if: github.ref == 'refs/heads/develop'
+    runs-on: macos-15
     permissions:
       contents: write
     outputs:
       tag: ${{ steps.draft.outputs.tag }}
       version: ${{ steps.draft.outputs.version }}
     steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
       - id: draft
-        name: 🔖 Read the tag off the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -46,31 +39,32 @@ jobs:
         run: bash .github/scripts/resolve-draft-release.sh
 
   release-app:
-    name: 📦 Release App
-    needs:
-      - prep
+    name: Package macOS release
+    needs: prep
     uses: ./.github/workflows/build.yaml
     permissions:
       contents: write
-    secrets: inherit
+    secrets:
+      MAC_CERTS: ${{ secrets.MAC_CERTS }}
+      MAC_CERTS_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+      APPLE_API_AUTHKEY_BASE64: ${{ secrets.APPLE_API_AUTHKEY_BASE64 }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
     with:
       publish: true
-      sign: true
+      sign: ${{ inputs.sign }}
       version: ${{ needs.prep.outputs.version }}
 
   publish:
-    name: 🚀 Publish release
-    needs:
-      - prep
-      - release-app
-    runs-on: ubuntu-latest
+    name: Publish release
+    needs: [prep, release-app]
+    runs-on: macos-15
     permissions:
       contents: write
     steps:
-      - name: 📥 Checkout code
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - name: 🚀 Publish the draft
+      - name: Publish both macOS ZIPs
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

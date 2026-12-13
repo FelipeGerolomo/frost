@@ -1,5 +1,8 @@
+commitish: develop
+tag-prefix: vfrost-
+
 name-template: 'v$RESOLVED_VERSION'
-tag-template: 'v$RESOLVED_VERSION'
+tag-template: 'vfrost-$RESOLVED_VERSION'
 
 categories:
   - title: '🚀 Features'
