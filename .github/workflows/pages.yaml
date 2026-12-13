@@ -3,7 +3,7 @@ name: 🌐 Deploy Pages
 on:
   push:
     branches:
-      - main
+      - develop
     paths:
       - "docs/**"
       - ".github/workflows/pages.yaml"
@@ -20,6 +20,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/develop'
     name: 🚀 Deploy site
     runs-on: ubuntu-latest
     environment:

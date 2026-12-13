@@ -5,16 +5,12 @@
 
 set -euo pipefail
 
-# --target pins the tag to the commit that was built; the draft points at main,
-# which may have moved during the matrix.
+# Verify both architecture ZIPs are attached before sealing the release.
+expected="Frost-darwin-arm64-${TAG#vfrost-}.zip"
+expected_intel="Frost-darwin-x64-${TAG#vfrost-}.zip"
+gh release view "${TAG}" --json isDraft,targetCommitish,assets |
+    jq -e --arg arm "$expected" --arg intel "$expected_intel" '
+        .isDraft and .targetCommitish == "develop" and (([.assets[].name] | sort) == ([$arm, $intel] | sort))
+    ' > /dev/null
+
 gh release edit "${TAG}" --target "${SHA}" --draft=false
-
-gh release view "${TAG}" --json assets --jq '.assets[] | "  \(.name)  \(.size) bytes"'
-COUNT="$(gh release view "${TAG}" --json assets --jq '.assets | length')"
-
-if [ "${COUNT}" -eq 0 ]; then
-    echo "::error::${TAG} published with no assets and cannot be repaired. Cut the next version rather than retrying this one."
-    exit 1
-fi
-
-echo "${TAG} published with ${COUNT} assets."

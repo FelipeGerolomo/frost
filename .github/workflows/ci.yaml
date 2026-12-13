@@ -1,20 +1,10 @@
 name: 🔍 Build
 
-# Validates the full release build (all platforms, including macOS signing and
-# notarization) on pull requests and on every push to main, so we can confirm
-# everything works before drafting a release. Lints and runs the end-to-end
-# tests that drive the real app, then delegates the matrix build to build.yaml in "make"
-# mode (signs, notarizes, zips, uploads artifacts; never tags or publishes). On
-# pushes to main, also updates the draft release notes that release.yaml will
-# pick up when published.
-
 on:
   push:
-    branches:
-      - main
+    branches: [develop]
   pull_request:
-    branches:
-      - main
+    branches: [develop]
 
 concurrency:
   group: build-${{ github.ref }}
@@ -23,90 +13,52 @@ concurrency:
 env:
   NODEJS_VERSION: 22
 
+permissions:
+  contents: read
+
 jobs:
   lint:
-    name: 🧹 Lint app
-    runs-on: ubuntu-latest
+    name: Lint and type-check
+    runs-on: macos-15
     steps:
-      - name: 📥 Checkout sources
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - name: ⚙️ Install Node.js and NPM
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODEJS_VERSION }}
           cache: npm
 
-      - name: 📦 Install node modules
-        run: |
-          npm ci
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
 
-      - name: 🔨 Build app
-        run: |
-          npm run build
-
-      - name: 🧹 Run oxlint
-        run: |
-          npm run lint
-
-  # Separate from linting, and named for what it is: these boot the real app
-  # under xvfb and drive it — a login window against a WebAuthn request, and a
-  # whole refresh against a stubbed AWS SSO. They are the tests most likely to
-  # be the reason a pull request is red, so they report under their own name
-  # rather than inside a job called "lint". Do not fold them back in.
   e2e:
     name: 🧪 End-to-end tests
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
-      - name: 📥 Checkout sources
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
 
-      - name: ⚙️ Install Node.js and NPM
-        uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODEJS_VERSION }}
           cache: npm
 
-      - name: 📦 Install node modules
-        run: |
-          npm ci
-
-      - name: 🔨 Build app
-        run: |
-          npm run build
-
-      - name: 🔑 Login window credential overlay
-        run: |
-          xvfb-run -a npm run test:overlay -- --no-sandbox
-
-      - name: ✅ Automatic approval, end to end
-        run: |
-          xvfb-run -a npm run test:auto-approve -- --no-sandbox
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:overlay
+      - run: npm run test:auto-approve
 
   build:
     needs: [lint, e2e]
     uses: ./.github/workflows/build.yaml
-    # Read-only for pull request validation. The publish path declares its own
-    # contents: write in release.yaml.
-    permissions:
-      contents: read
-    secrets: inherit
-    with:
-      publish: false
-      # Pull request jobs run `npm ci` and `npm run build` from the pull
-      # request, so the Developer ID must not be in the keychain while they do.
-      # Pushes to main are the same code that is about to be released, so those
-      # still validate the full signed and notarized build.
-      sign: ${{ github.event_name != 'pull_request' }}
 
   draft:
-    name: 📝 Update draft release
+    name: Update draft release
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: 📝 Run release-drafter
-        uses: release-drafter/release-drafter@v7
+      - uses: release-drafter/release-drafter@v7
         with:
           config-name: release-drafter.yml
