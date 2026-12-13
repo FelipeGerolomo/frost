@@ -29,7 +29,7 @@ const PREDEFINED_SHORT_NAMES: Record<string, string> = {
     ViewOnlyAccess: "viewonly",
 };
 
-export async function refreshProfiles(): Promise<Profile[]> {
+export async function refreshProfiles(): Promise<void> {
     log.info("[refreshProfiles] Refreshing profiles");
     startProfilesStep();
 
@@ -79,7 +79,6 @@ export async function refreshProfiles(): Promise<Profile[]> {
     completeProfilesStep("success", profileEntries);
 
     await writeAwsConfig(profiles);
-    return profiles;
 }
 
 async function getAccounts(

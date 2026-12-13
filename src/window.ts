@@ -27,14 +27,13 @@ export interface DashboardState {
     expiresAt?: string;
     lastError?: string | null;
     profiles: StoredProfile[];
-    clusters: { name: string; profile: string; region: string }[];
     runHistory: RunLog[];
     behaviorConfig: BehaviorConfig;
 }
 
 /**
- * A single refresh writes to the store many times (one per run-log step, plus
- * one per discovered EKS cluster), and each write would otherwise push a full
+ * A single refresh writes to the store multiple times, and each write would
+ * otherwise push a full
  * state update to the renderer. Coalesce them so the dashboard re-renders at
  * most once per tick.
  */
@@ -57,13 +56,12 @@ function getState(): DashboardState {
         expiresAt: config.get("expiresAt") as string | undefined,
         lastError: config.get("lastError") as string | null | undefined,
         profiles: (config.get("profiles") as StoredProfile[]) || [],
-        clusters:
-            (config.get("clusters") as {
-                name: string;
-                profile: string;
-                region: string;
-            }[]) || [],
-        runHistory: (config.get("runHistory") as RunLog[]) || [],
+        runHistory: ((config.get("runHistory") as RunLog[]) || []).map((run) => ({
+            ...run,
+            steps: run.steps.filter(
+                (step) => step.type === "token" || step.type === "profiles"
+            ),
+        })),
         behaviorConfig:
             (config.get("behaviorConfig") as BehaviorConfig | undefined) ||
             DEFAULT_BEHAVIOR,

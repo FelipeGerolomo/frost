@@ -29,7 +29,6 @@ import {
 import { refreshProfiles } from "./profiles.js";
 import { writeSsoConfig } from "./aws-config.js";
 import { updateTrayIcon } from "./tray.js";
-import { updateKubeConfig } from "./aws-eks.js";
 import { attachLoginIndicator } from "./login-indicator.js";
 import { attachAutoApprove } from "./auto-approve.js";
 import { formatHotkey } from "./hotkey.js";
@@ -351,8 +350,7 @@ export async function refresh() {
         await saveToken(userConfig, newToken);
         setNextTokenRefresh();
 
-        const profiles = await refreshProfiles();
-        await updateKubeConfig(profiles);
+        await refreshProfiles();
 
         consecutiveFailures = 0;
         completeRun("success");
