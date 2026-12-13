@@ -33,9 +33,8 @@ export interface DashboardState {
 
 /**
  * A single refresh writes to the store multiple times, and each write would
- * otherwise push a full
- * state update to the renderer. Coalesce them so the dashboard re-renders at
- * most once per tick.
+ * otherwise push a full state update. Coalesce these updates so the renderer
+ * redraws at most once per tick.
  */
 const STATE_PUSH_DEBOUNCE_MS = 100;
 
@@ -58,7 +57,7 @@ function getState(): DashboardState {
         profiles: (config.get("profiles") as StoredProfile[]) || [],
         runHistory: ((config.get("runHistory") as RunLog[]) || []).map((run) => ({
             ...run,
-            steps: run.steps.filter(
+            steps: (run.steps ?? []).filter(
                 (step) => step.type === "token" || step.type === "profiles"
             ),
         })),

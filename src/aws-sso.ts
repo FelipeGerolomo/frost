@@ -206,11 +206,7 @@ function canRefreshUnattended(): boolean {
  * Whether somebody is at the machine, as far as the platform will say. Read
  * whenever it matters rather than once per run: a ten-minute login can start
  * with nobody there and end with the user watching it.
- *
- * getSystemIdleTime() is unimplemented on some Linux sessions, where it either
- * throws or reports 0. Both read as "here", which keeps the plain behaviour —
- * Frost opens the login page and lets the user find it — rather than waiting
- * for a signal that is never coming.
+ * If macOS cannot report idle time, let the login page surface as usual.
  */
 function isUserPresent(): boolean {
     try {
@@ -391,8 +387,8 @@ function hasValidToken(): boolean {
  * three outcomes want three different answers instead.
  */
 function scheduleAfterFailure(err: unknown, attemptStartedAtMs: number) {
-    // The token step succeeded and something afterwards (profiles, EKS) did
-    // not. The credentials are good, so stay on the ordinary expiry schedule:
+    // Profile refresh failed after the token was renewed. The credentials
+    // are good, so stay on the ordinary expiry schedule:
     // an error retry here would re-run getNewToken() and put a login page on
     // screen every minute for a failure that has nothing to do with logging in.
     if (hasValidToken()) {

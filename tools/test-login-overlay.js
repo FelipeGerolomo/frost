@@ -2,10 +2,6 @@
 //
 //     npm run build && npx electron tools/test-login-overlay.js
 //
-// Headless (CI, a container): wrap it in a display —
-//
-//     xvfb-run -a npx electron --no-sandbox tools/test-login-overlay.js
-//
 // Why this exists: every part of the overlay can look right and still show the
 // user nothing, and the failure is silent — no error, no log line, just a login
 // window that sits there while the key waits to be touched. That is how it

@@ -2,10 +2,6 @@
 //
 //     npm run build && npx electron tools/test-auto-approve.js
 //
-// Headless (CI, a container): wrap it in a display —
-//
-//     xvfb-run -a npx electron --no-sandbox tools/test-auto-approve.js
-//
 // Why this exists: automatic approval is a script clicking buttons on pages
 // Frost does not own, in a window the user cannot see. Every way it can be
 // wrong is quiet — a button that is never found (the refresh hangs until the
@@ -33,7 +29,7 @@
 //   - `Notification` and `shell.openExternal` are recorded rather than
 //     performed, because "what was the user told" and "where were they sent"
 //     are the assertions, and neither a CI runner nor a developer's desktop
-//     should have to grow a notification daemon or a browser window for them.
+//     should display notifications or browser windows for them.
 //   - `powerMonitor.getSystemIdleTime()` answers whatever the scenario says.
 //     Frost shows a login page only when somebody is there to see it, so real
 //     idle time would make these tests depend on whether anyone happened to
@@ -44,12 +40,14 @@
 // a run touches nothing of yours.
 
 import assert from "assert";
+import { createHash } from "node:crypto";
 import fs from "fs";
 import http from "http";
 import os from "os";
 import path from "path";
 import { createRequire } from "module";
 import { app, BrowserWindow, powerMonitor, session, shell } from "electron";
+import { parse as parseIni } from "ini";
 
 const require = createRequire(import.meta.url);
 const { version } = require("../package.json");
@@ -59,6 +57,17 @@ const PORTAL = "https://d-1234567890.awsapps.com";
 const IDP = "https://idp.example.test";
 
 const USER_CODE = "ABCD-EFGH";
+const ACCESS_TOKEN = "frost-check-access-token";
+const ACCOUNTS = [
+    { accountId: "111111111111", accountName: "Development" },
+    { accountId: "222222222222", accountName: "Production" },
+];
+const ROLES = {
+    "111111111111": ["AdministratorAccess", "ViewOnlyAccess"],
+    "222222222222": ["SecurityAudit"],
+};
+const EXISTING_AWS_PROFILE = "# Keep this profile\n[profile personal]\nregion = eu-west-1\n";
+const EXISTING_KUBECONFIG = "apiVersion: v1\nkind: Config\ncurrent-context: existing\n";
 
 /** Long enough that nothing races the device code expiring. */
 const DEVICE_CODE_LIFETIME_SEC = 120;
@@ -205,13 +214,8 @@ function json(body, status = 200, headers = {}) {
     ];
 }
 
-/**
- * The AWS SSO-OIDC and SSO endpoints a refresh actually calls. Only the three
- * device-flow operations and the account listing are needed: with no accounts
- * there are no profiles, and with no profiles the EKS scan returns before it
- * asks for a region.
- */
-function handleApi(method, url) {
+/** The AWS SSO-OIDC and Portal endpoints used by a refresh. */
+function handleApi(method, url, headers) {
     if (method === "POST" && url === "/client/register") {
         note("oidc:register");
         return json({
@@ -254,17 +258,28 @@ function handleApi(method, url) {
         }
         note("oidc:token-issued");
         return json({
-            accessToken: "frost-check-access-token",
+            accessToken: ACCESS_TOKEN,
             tokenType: "Bearer",
             expiresIn: 28800,
         });
     }
 
-    // ListAccounts. An empty list is a complete, successful refresh with no
-    // profiles to write and no EKS scan to run.
-    if (method === "GET" && url.startsWith("/assignment/accounts")) {
-        note("sso:list-accounts");
-        return json({ accountList: [] });
+    if (method === "GET" && headers["x-amz-sso_bearer_token"] === ACCESS_TOKEN) {
+        const request = new URL(url, PORTAL);
+        if (request.pathname === "/assignment/accounts") {
+            note("sso:list-accounts");
+            return json({ accountList: ACCOUNTS });
+        }
+        if (request.pathname === "/assignment/roles") {
+            const accountId = request.searchParams.get("account_id");
+            const roles = ROLES[accountId];
+            if (roles) {
+                note(`sso:list-roles ${accountId}`);
+                return json({
+                    roleList: roles.map((roleName) => ({ accountId, roleName })),
+                });
+            }
+        }
     }
 
     note(`api:unhandled ${method} ${url}`);
@@ -274,12 +289,12 @@ function handleApi(method, url) {
 function startApiStub() {
     return new Promise((resolve, reject) => {
         const server = http.createServer((req, res) => {
-            let body = "";
-            req.on("data", (chunk) => (body += chunk));
+            req.resume();
             req.on("end", () => {
                 const [status, headers, payload] = handleApi(
                     req.method,
-                    req.url
+                    req.url,
+                    req.headers
                 );
                 res.writeHead(status, headers);
                 res.end(payload);
@@ -501,6 +516,7 @@ async function silentApproval(frost) {
     check(run.approved, "the request was never approved");
     check(!run.everVisible, "the login window was shown");
     check(frost.hasToken(), "no token was stored");
+    frost.checkAwsFiles();
     check(
         run.notifications.length === 0,
         "the user was notified about a refresh that needed nothing from them"
@@ -800,15 +816,20 @@ async function main() {
     // Everything the app writes goes here, and is thrown away at the end.
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "frost-check-"));
     process.env.HOME = home;
-    process.env.USERPROFILE = home;
     app.setPath("userData", path.join(home, "userData"));
     app.setPath("logs", path.join(home, "logs"));
+
+    fs.mkdirSync(path.join(home, ".aws"));
+    fs.writeFileSync(path.join(home, ".aws", "config"), EXISTING_AWS_PROFILE);
+    fs.mkdirSync(path.join(home, ".kube"));
+    fs.writeFileSync(path.join(home, ".kube", "config"), EXISTING_KUBECONFIG);
 
     const { server, port } = await startApiStub();
     const endpoint = `http://127.0.0.1:${port}`;
     process.env.AWS_ENDPOINT_URL_SSO_OIDC = endpoint;
     process.env.AWS_ENDPOINT_URL_SSO = endpoint;
     process.env.AWS_REGION = "us-east-1";
+    process.env.AWS_EC2_METADATA_DISABLED = "true";
     // The device-flow calls are unauthenticated, but the SDK still resolves a
     // credential chain; without these it would go looking for real ones.
     process.env.AWS_ACCESS_KEY_ID = "frost-check";
@@ -847,6 +868,37 @@ async function main() {
             const expiresAt = config.get("expiresAt");
             return Boolean(expiresAt) && Date.parse(expiresAt) > Date.now();
         },
+        checkAwsFiles: () => {
+            const startUrl = `${PORTAL}/start`;
+            const contents = fs.readFileSync(path.join(home, ".aws", "config"), "utf8");
+            assert.ok(contents.startsWith(EXISTING_AWS_PROFILE));
+            const profiles = parseIni(contents);
+            const expectedProfiles = [
+                ["development-admin", "111111111111", "AdministratorAccess"],
+                ["development-viewonly", "111111111111", "ViewOnlyAccess"],
+                ["production-secaudit", "222222222222", "SecurityAudit"],
+            ];
+            assert.equal(Object.keys(profiles).length, expectedProfiles.length + 1);
+            for (const [name, accountId, roleName] of expectedProfiles) {
+                assert.deepEqual({ ...profiles[`profile ${name}`] }, {
+                    sso_start_url: startUrl,
+                    sso_region: "us-east-1",
+                    sso_account_id: accountId,
+                    sso_role_name: roleName,
+                    region: "us-east-1",
+                    output: "json",
+                });
+            }
+            const cacheKey = createHash("sha1").update(startUrl).digest("hex");
+            const cacheFile = path.join(home, ".aws", "sso", "cache", `${cacheKey}.json`);
+            assert.deepEqual(JSON.parse(fs.readFileSync(cacheFile, "utf8")), {
+                accessToken: ACCESS_TOKEN,
+                startUrl,
+                region: "us-east-1",
+                expiresAt: config.get("expiresAt"),
+            });
+            assert.equal(fs.statSync(cacheFile).mode & 0o777, 0o600);
+        },
         reset: (behavior) => {
             cancelTokenRefresh();
             config.set("isWorking", false);
@@ -875,6 +927,14 @@ async function main() {
         const startedAt = Date.now();
         try {
             await scenario(frost);
+            check(
+                !run.trail.some((event) => event.startsWith("api:unhandled")),
+                "refresh called an unexpected API"
+            );
+            assert.equal(
+                fs.readFileSync(path.join(home, ".kube", "config"), "utf8"),
+                EXISTING_KUBECONFIG
+            );
             console.log(
                 `  ok   ${label} (${((Date.now() - startedAt) / 1000).toFixed(1)}s)`
             );

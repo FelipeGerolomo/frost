@@ -15,7 +15,7 @@
       pages: [
         { href: 'index.html', title: 'Documentation home' },
         { href: 'getting-started.html', title: 'Getting started' },
-        { href: 'platforms.html', title: 'Platforms & updates' },
+        { href: 'platforms.html', title: 'Install and update' },
       ],
     },
     {
@@ -27,13 +27,6 @@
         { href: 'aws-config.html', title: 'The ~/.aws/config file' },
         { href: 'app-window.html', title: 'App window & tray' },
         { href: 'activity.html', title: 'Activity & logs' },
-      ],
-    },
-    {
-      label: 'Integrations',
-      pages: [
-        { href: 'eks.html', title: 'EKS cluster discovery' },
-        { href: 'authenticator.html', title: 'Bundled IAM authenticator' },
       ],
     },
     {

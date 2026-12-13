@@ -5,8 +5,7 @@ or the release pipeline.
 
 ## Layout
 
-Frost is an Electron tray app (an AWS SSO credentials refresher) for macOS,
-Windows and Linux. There is no bundler; almost every `src/*.ts` runs in the
+Frost is an Electron tray app (an AWS SSO credentials refresher) for macOS. There is no bundler; almost every `src/*.ts` runs in the
 main process. Three exceptions:
 
 - `src/login-overlay.ts` is browser code injected into the login page (the
@@ -29,7 +28,7 @@ build. It replaced `copyfiles`, which was unmaintained and brought a vulnerable
 ## Prefer these modules over doing it inline
 
 - **`src/atomic-write.ts`** — `writeFilePreservingMode()` for files the user
-  co-owns (`~/.aws/config`, `~/.kube/config`). A hand-rolled temp-file +
+  co-owns (`~/.aws/config`). A hand-rolled temp-file +
   rename replaces the inode, dropping the destination's mode, owner and
   symlink identity. Files that must be 0600 whatever they replace (the SSO
   token cache) call `atomically` directly.
@@ -76,7 +75,7 @@ framework, not type-checked or linted.
   `IpcCallbacks` object so it never imports `aws-sso.ts` — that would be a
   cycle.
 - Every value interpolated into `innerHTML` must go through `esc()`; account
-  names, cluster names and error strings come from AWS. Never build a selector
+  names, role names and error strings come from AWS. Never build a selector
   or an inline handler out of a value — an HTML attribute is decoded before its
   contents are parsed as JS or CSS, so escaping does not hold there. Put it in
   a `data-` attribute and read it back.
@@ -91,19 +90,9 @@ npm only (`package-lock.json`; CI runs `npm ci`). Do not add a `yarn.lock`.
 
 - `npm run build` — `tsc`, then copies the tray icons and `dashboard.html`.
 - `npm run lint` — oxlint, configured by `.oxlintrc.json`.
-- `npm run test:overlay` — drives the login window's credential overlay
-  through a real WebAuthn wait. Needs `npm run build` first, and a display:
-  `xvfb-run -a npm run test:overlay -- --no-sandbox`.
-- `npm run test:auto-approve` — drives a whole `refresh()` against a stubbed
-  AWS SSO, end to end. Same requirements, same shape:
-  `xvfb-run -a npm run test:auto-approve -- --no-sandbox`.
-- `npm start` / `npm run package` / `npm run make` — Electron Forge.
-
-All of those run in CI. The two `test:` scripts run as their own job
-(**🧪 End-to-end tests**) rather than inside the lint job: they boot the real
-app and are the likeliest reason a pull request is red, so they report under a
-name that says so. Build and lint alone do not prove the app launches; see
-"Verification limits".
+- `npm run test:overlay` and `npm run test:auto-approve` exercise native Electron windows after `npm run build`. CI runs them as a separate macOS job.
+- `npm start`, `npm run package`, and `npm run make` use Electron Forge.
+- `npm run make -- --arch arm64` makes a native Apple Silicon ZIP. Use `x64` for Intel.
 
 ## ESM
 
@@ -302,92 +291,19 @@ hand. `mergeAwsConfig()` is pure.
 - Writes go through `writeFilePreservingMode()` and are skipped when the merged
   contents are unchanged.
 
-## `~/.kube/config` ownership
+## macOS
 
-`src/kubeconfig.ts` merges into the user's file for the same reason
-`aws-config.ts` does: most of it is theirs. `mergeKubeconfig()` is pure.
-
-- The parsed YAML document is **edited in place**, never rebuilt from a model of
-  a kubeconfig. Everything Frost does not write — `current-context`,
-  `preferences`, per-entry `extensions`, impersonation keys, `token-file` — is
-  in the document it was loaded from and goes back out untouched.
-- That is what `@kubernetes/client-node` got wrong, and why it is gone. Its
-  model carried only the fields it knew, so a round trip dropped the rest, and
-  its loader **throws** on an entry it dislikes — a context with no cluster,
-  which is what `kubectl config set-context x --namespace=y` writes. The throw
-  was caught at `debug` and the half-loaded config overwrote the file, taking
-  every user, every context and `current-context` with it.
-- One cluster, one user and one context per discovered cluster, named by
-  `getNamePattern()`. A same-named entry is updated **in place and by merge**,
-  so a namespace the user set on one of Frost's contexts survives a refresh.
-- A file that does not parse is **left alone**, logged at `error`. Skipping an
-  update beats replacing a file we could not read.
-- Unchanged contents skip the write. `yaml.dump` runs with `lineWidth: -1`: the
-  default 80 folds certificate data and the authenticator path across lines,
-  which is legal but unlike what `aws eks update-kubeconfig` writes.
-- Writes go through `writeFilePreservingMode()`.
-
-`getNamePattern()` picks the shortest context name that still tells the
-discovered clusters apart (`docs/docs/eks.html` has the table users see). Its
-`uniqueClusters` test compares distinct cluster **names** against distinct
-cluster **ids** (`name:account:region`) — one cluster reached through several
-profiles is one of each; two clusters sharing a name are two ids and one name.
-Comparing the two lists' lengths, as it did originally, is always true, and two
-clusters sharing a name then collapse onto one context with one of them lost.
-
-## Cross-platform
-
-Each platform branch exists for a reason.
-
-- **Window chrome** (`src/window.ts`): the macOS hidden title bar and traffic
-  light position are darwin-only. On Windows the same setting removes the title
-  bar without placing caption buttons anywhere, leaving the dashboard closable
-  only by keyboard. `dashboard.html` mirrors the split off a platform attribute
-  stamped on `documentElement`.
-- **Tray icons** (`src/tray.ts`): macOS and Linux use the template PNGs, which
-  macOS inverts to match the menu bar. Windows draws images verbatim, so it
-  gets the non-template set. Windows and Linux also wire a tray click to the
-  dashboard; only macOS opens the context menu on a plain click.
-- **Icon assets**: the Windows `.ico` and non-template tray PNGs are generated
-  by `tools/generate-windows-icons.py` (needs Pillow) from the same vector data
-  as the SVG. The `.icns` and `.afdesign` files stay the macOS source.
-- **Hotkeys** (`src/hotkey.ts`): symbols on macOS, `Ctrl+Shift+…` elsewhere.
-  `dashboard.html` keeps a hand-copied version because the renderer cannot
-  import from `dist/`; change both together.
-- **Squirrel** (`src/squirrel.ts`): Windows installs need the
-  install/update/uninstall command lines serviced with an immediate exit
-  (first thing in `main()`); the app must claim the Application User Model ID
-  from the Start Menu shortcut or Windows drops every notification; and the
-  login item must point at Squirrel's updater, because the executable lives in
-  a versioned directory that moves on each update. The AUMID is derived from
-  maker-squirrel's `name`/`exe` — the two must agree.
-- **Single instance**: `main()` takes the single-instance lock. On Windows and
-  Linux a second launch would add a second tray icon; it opens the dashboard
-  instead.
-- **Bundled authenticator** (`src/kubeconfig.ts`): the basename gains `.exe` on
-  Windows, and the lookup probes for the file rather than assuming a layout —
-  it exists both where `extraResource` puts it and in the packager's wholesale
-  copy of the project directory. The resolved path is written into the user's
-  kubeconfig, so a wrong guess surfaces only when kubectl runs it.
-- **`~/.aws/config` writes**: Windows fails the rename with EPERM/EBUSY while
-  another process holds either file open, so the write retries with backoff.
-  The parser preserves whichever line ending the file already uses.
+Use the macOS inset title bar, template tray PNGs and native Dock behavior.
+Keep shortcut labels in `src/hotkey.ts` and `src/dashboard.html` aligned.
+The app registers at login through `app.setLoginItemSettings`.
 
 ## Dependencies
 
-- **AWS SDK v3** modular clients with the command pattern. SSO role credentials
-  come from `fromSSO`, reading the profiles and token cache the app writes.
-  Service errors are exported classes, so match them with `instanceof`. Do not
-  reintroduce SDK v2.
+- **AWS SDK v3** modular SSO and OIDC clients use the command pattern.
+  Match exported service exceptions with `instanceof`.
 - **electron-log v5**: import `electron-log/main` in the main process; error
   catching moved to `log.errorHandler`.
-- **update-electron-app v3**: named export.
 - **electron-store v12**, **delay v7**, **uuid v14**: pure ESM.
-- **@kubernetes/client-node is gone, and should not come back.** It was a lossy
-  YAML shuttle for a file the app never talks to a cluster about — see
-  "`~/.kube/config` ownership". Dropping it also dropped `@types/ws`, a
-  devDependency only because the client's types reach `ws` through
-  `isomorphic-ws`.
 - **oxlint, not ESLint.** oxlint has its own parser and never loads the
   TypeScript compiler API, which is what lets this repo hold a single
   TypeScript — see the TypeScript note below. `eslint`, `typescript-eslint` and
@@ -403,8 +319,7 @@ Each platform branch exists for a reason.
   never reassign their continuation token. Type-aware rules are available but
   off — `oxlint --type-aware` with `oxlint-tsgolint`, which runs on TS 7 — and
   currently report a dozen findings worth fixing on their own terms.
-- **js-yaml v5** ships its own types; `@types/js-yaml` was dropped. `@types/ini`
-  is still needed.
+- **`@types/ini`** supplies the config parser types.
 - **TypeScript 7, and only one of it.** TS 7's package exports `version` and
   `versionMajorMinor` from its main entry and nothing else — the TS 6 compiler
   API moved behind `typescript/unstable/*` in a different shape. So **any** tool
@@ -414,123 +329,24 @@ Each platform branch exists for a reason.
   Before adding a dependency that reaches for the compiler API, grep
   `node_modules` for `require("typescript")` — if the answer stops being "none",
   the single-TypeScript property is what you are trading away.
-- **Electron 44 requires macOS 13.** Chromium dropped Monterey. Nothing in
-  `src/` used the APIs 44 removed (renderer `clipboard`, `app.isUnityRunning`,
-  `setProgressBar`/`setBadgeCount`, `net.request`, the
-  `select-client-certificate` signature) and the build matrix was already
-  64-bit only, so the OS floor is the whole of the breaking change. `README.md`
-  and `docs/docs/platforms.html` say so, because the in-place updater does not
-  check the OS version before installing.
+- **macOS 13 is the documented OS floor.** Keep the README and install page aligned with Electron's supported OS versions.
+- The `@electron/rebuild` → `node-gyp@^13` override avoids the vulnerable `tar@7` range brought in by node-gyp 12. Recheck the override when the parent upgrades.
 
-- **Three scoped `overrides`, each with an exit.** `npm audit` is at zero and
-  should stay there; a release goes out with no known advisory. Each entry
-  replaces a dependency no upstream release has fixed yet, scoped to the one
-  parent that needs it, and each goes as soon as that parent catches up —
-  re-check `npm audit` with the entry removed after every upgrade.
-  - `@electron/rebuild` → `node-gyp@^13`. Its own range is `^12`, which brings
-    `tar@7` (high advisories, fixed in `tar` 8.1); `node-gyp` 13 moved to
-    `tar@^8.0.2` itself. The rebuild compiles only when a dependency has native
-    code, and Frost has none.
-  - `electron-winstaller` → `@electron/asar@^4.3.4`, and `temp` →
-    `rimraf@^6.1.4`. Both old majors bring `glob` 7 (GHSA-c6wh-w8c3-cv3g,
-    fixed only in `glob` 14.0.6). `electron-winstaller` calls nothing but
-    `asar.extractFile()` (sync) and `temp.track()` / `temp.mkdir()`, whose
-    exit cleanup is `rimraf.sync()`; all three survive the new majors.
-    `@electron/asar` 4 is ESM loaded from CommonJS, which needs Node ≥ 22.12 —
-    already the floor (see `NODEJS_VERSION`). Only the Windows rows of CI run
-    this code; a red Windows `make` after touching these is the first place
-    to look.
-  - `npm audit fix --force` "fixes" the `glob` chain by downgrading
-    `maker-squirrel` to 7.3.0; don't.
-- `axios` was unused and was dropped. The app makes no direct HTTP calls.
+## CI and release
 
-## AWS IAM authenticator
-
-Bundled via `extraResource` so users need no AWS CLI, and **not** committed —
-the build downloads it, pinned by version and per-row SHA-256 in
-`build.yaml`. The runtime path is resolved in `src/kubeconfig.ts` and can be
-overridden with `AWS_IAM_AUTHENTICATOR_PATH`.
-
-Upstream publishes no `windows_arm64` asset, so that matrix row bundles the
-amd64 build; this is why the AWS arch is not a function of the Electron arch.
-Windows on ARM emulates that short-lived helper transparently while the app
-stays native. Do not drop the arm64 row to "fix" it.
-
-The packager option is `extraResource`, **singular** — the plural is
-electron-builder's spelling and is ignored silently. Both copies of the binary
-exist in a packaged app (the packager also copies the project directory into
-resources), and older installs run off the accidental one, so be careful
-adding packager `ignore` rules.
-
-## CI / release
-
-- **`build.yaml`** (reusable) — the six-row matrix (darwin, linux, win32 ×
-  x64/arm64): install, optionally stamp the version, build, download the
-  authenticator, set up the macOS keychain, `electron-forge make`. Its
-  `publish` input decides whether `out/make` goes to the GitHub release or to
-  workflow artifacts. Callers pass `secrets: inherit`. Steps longer than a
-  one-liner live in `.github/scripts/` and take inputs from `env:`.
-  - **There is no Forge publisher, and `electron-forge publish` must not come
-    back** — it fails outright here. Assets go up with the GitHub CLI.
-  - `sign` decides whether the Developer ID is imported at all. Pull requests
-    pass `false`, because that job has already run `npm ci` and `npm run build`
-    from the PR and a compromised postinstall must not run alongside the
-    certificate. It reaches Forge as an env var that the signing and
-    notarization options key off; they must be **absent**, not empty, or
-    signing fails against an identity that is not in the keychain.
-  - `authenticator_sha256` pins the exact bytes per row. Release assets are
-    mutable, and this binary ends up signed and in every user's kubeconfig.
-  - The matrix is explicit `include` rows: `exclude` does not match reliably
-    against object-valued dimensions. The authenticator download runs under
-    Git Bash so one script covers all runners, and Forge is invoked through
-    `npx` because PowerShell cannot execute the extensionless shim.
-- **`ci.yaml`** — pull requests to `main` and pushes to `main`. Lints, then
-  calls `build.yaml` with `publish: false`; signs and notarizes macOS and
-  uploads the zips as artifacts. Never tags or publishes. Notarization secrets
-  are unavailable to forks. Pushes to `main` also refresh the release-drafter
-  draft.
-- **`release.yaml`** — `workflow_dispatch` only, and it is the whole release:
-  read the tag off the draft, build the matrix, attach, publish, pinned to the
-  commit that was built. Releases are attributed to the actions bot.
-  **Never publish the draft from the GitHub UI, and never add a `push: tags` or
-  `release: published` trigger.** Immutable releases are on: publishing seals a
-  release, a sealed one cannot be repaired, and a botched one costs the version
-  number.
-- **`pages.yaml`** — publishes `docs/` on pushes to `main` touching `docs/**`.
-- **`autolabeler.yaml`** — applies changelog labels from branch-name patterns
-  (`feat/`, `fix/`, `chore/`). Any other prefix needs labels set by hand.
-  On **`pull_request_target`**, and it must stay there: a `pull_request` run on
-  a fork gets a read-only token whatever `permissions:` asks for. The trade is
-  a write token, so **it must never check out, install or run pull request
-  code**, and its action is pinned to a commit, not a tag.
-
-**Pull requests from forks** get no secrets and a read-only token, by design.
-`ci.yaml` runs contributor code, so it stays on `pull_request`, and `sign:
-false` keeps the Developer ID out of a job that runs it. Lint, the end-to-end
-tests and an unsigned six-row build are what a fork gets — enough to merge on.
-Two repository settings would clear a red fork check by handing fork code the
-keys: *send write tokens to* and *send secrets and variables to workflows from
-fork pull requests*. Leave both off; a job needing a write token gets its own
-checkout-free `pull_request_target` workflow instead. The separate *require
-approval* gate, where a fork's run waits for a maintainer to press **Approve
-and run** once per push, is expected, not a failure.
-
-**Version numbers come from PR labels, not `package.json`.** The
-release-drafter resolver reads `major`/`minor`/`patch` off merged PRs and
-defaults to patch. The draft's tag is the version being released, so the
-`v`-prefixed tag template has to stay. CI overwrites the version in
-`package.json` from the tag — do not bump it manually.
-
-`NODEJS_VERSION` is declared in both `ci.yaml` and `build.yaml`; keep them in
-sync. It must satisfy Node >= 22.12, the floor declared by the packager and the
-macOS signer.
+- `main` is an upstream-only mirror. Branch from `develop` and target `develop` for fork changes. See the README for the upstream sync workflow.
+- `ci.yaml` builds, lints, runs synthetic tests and packages macOS on PRs to `develop` and pushes to `develop`. Its build jobs receive no signing secrets. Pushes to `develop` update the release draft.
+- `build.yaml` makes Apple Silicon and Intel ZIPs. Forge copies built assets, runtime dependencies, package metadata and the license. Run the full build to remove stale generated files before packaging.
+- `release.yaml` on `develop` is manual only. Use `--ref develop`, take the version from a `vfrost-<version>` develop draft, and publish after attaching both archives. Do not add an automatic release trigger.
+- Keep the labeler checkout-free on `pull_request_target`. It runs with a write token and only calls the API.
+- Keep `NODEJS_VERSION` in `ci.yaml` and `build.yaml` aligned.
 
 ## Documentation site
 
 `docs/` is static HTML with no build step, served as committed, so anything
 added has to work opened directly.
 
-- `docs/index.html`, `docs/download.html` (reads the latest release at runtime)
+- `docs/index.html`, `docs/download.html` (links to the fork releases)
   and `docs/style.css` are the marketing site.
 - `docs/docs/*.html` is the documentation, one page per feature, plus settings
   and reference pages. `docs/docs.css` layers on `style.css`, which the
@@ -558,46 +374,9 @@ that dependency. Do not go back to 7.x: pulling the newer packager under
 Forge 7 via an override does not work — its hooks became promise-based while
 Forge 7 still passes a callback.
 
-## Windows packaging (Squirrel)
-
-`maker-squirrel` builds the Windows installer; macOS and Linux use `maker-zip`.
-
-- The maker's config is a **function of the target arch**, a supported Forge
-  API, which is how the installer name gets the real architecture instead of
-  the runner's. It reads the version from `package.json` at config-load time,
-  after the pipeline has stamped it.
-- `noMsi: true` — the `.msi` would not auto-update and is not shipped.
-- `iconUrl` must be an absolute HTTP URL (Add/Remove Programs fetches it),
-  unlike `setupIcon`, which is a local path. The `.ico` must exist in the
-  source tree at package time, which is why it is committed.
-- Squirrel also emits `RELEASES` and a `.nupkg`; the Windows auto-updater reads
-  them. Do not prune them from a release, and keep the downloads page filtering
-  them out.
-- **Two Windows architectures share one release, and Squirrel names its output
-  identically each time.** Left alone they clobber each other and the survivor
-  feeds its payload to both architectures on the next update. Two things
-  prevent that:
-  - the architecture goes in the **package id**, so the nupkg name differs. It
-    has to be the id, not a suffix after the version, because Squirrel parses
-    the version from a fixed position. x64 keeps the bare id, and once shipped
-    that id is fixed — changing it strands installed clients.
-  - a `postMake` hook renames arm64's `RELEASES` to the per-arch name the
-    updater looks for before falling back to the plain one. That fallback is
-    why x64 needs no per-arch file.
-
-  Because the id feeds the AUMID, `src/squirrel.ts` derives its own the same
-  way from `process.arch`; a build is only ever installed by its own
-  architecture's package.
-- Windows builds are **unsigned** and SmartScreen warns on first run.
-  `forge.config.js` reads certificate path and password from the environment
-  and feeds `windowsSign` when set, so enabling signing is a workflow change
-  only. Use `windowsSign`, not the legacy top-level pair, which does not extend
-  to EV or cloud signing.
-
 ## macOS signing/notarization
 
-Requires Apple certs and secrets, and runs only on a CI macOS runner — it
-cannot be validated locally.
+Signing and notarization are optional on the manual macOS release workflow. The default local package needs no Apple credentials.
 
 - Signing uses per-file options for entitlements, hardened runtime and
   signature flags. The old kebab-case keys are silently ignored.
@@ -605,69 +384,15 @@ cannot be validated locally.
   the `.p8`, plus key id and issuer. The workflow writes the key to the
   location the tool expects.
 
-## Verification limits
+## Verification
 
-Headless, you can run build, lint, isolated Node checks of individual modules,
-and — with network access to the Electron downloads — `package`/`make` **for
-linux**.
+Build and lint cover generated code and style. Run the two Electron suites to
+exercise sign-in with synthetic AWS responses. The automatic-approval suite
+also checks multiple roles/accounts, the AWS CLI files and an existing
+Kubernetes configuration sentinel.
 
-You *can* also launch it, given those same downloads and `xvfb`:
-`xvfb-run -a ./node_modules/electron/dist/electron --no-sandbox .` boots the
-whole app, and `npm run test:overlay` and `npm run test:auto-approve` use that
-to drive a real `BrowserWindow` — the latter running a whole `refresh()`
-against a stubbed AWS SSO, so the login path can be exercised end to end
-without an AWS account. That is how the overlay's document-start bug was found;
-build and lint could not have. What it does **not** give you is a real desktop: no
-tray interaction, no dock, no security key, no keychain, no macOS signing. Say
-so rather than claiming the app works.
-
-Windows packaging cannot be exercised either: the maker needs a Windows host,
-and even plain packaging shells out to `rcedit`, which needs Wine off Windows.
-That matters most for the multi-architecture asset naming, where a mistake
-corrupts auto-update for existing installs. What is checkable: reproduce the
-artifact list from the maker's own logic, run the `postMake` hook over temp
-files, flatten both architectures into one list, and assert the names are
-disjoint. That catches every collision but says nothing about whether an arm64
-install works — Squirrel's own vendored binaries are x86 and run under
-emulation, and it historically had an arm64 bug whose fix is unconfirmed here,
-so treat arm64 installs as needing a real-device smoke test.
-
-Worth doing headlessly, since nothing else covers it:
-
-- **`dashboard.html`**: pull its scripts into `node:vm` against a stub
-  `document` and `electron`, once per platform, to catch load-time breakage
-  that would otherwise show as a blank window. Stub the timers; the script
-  installs a long-lived interval. For behaviour rather than load, load the
-  built file in headless Chromium with a fake IPC bridge injected — that
-  exercises real rendering and state pushes, and seeding hostile values into
-  account and cluster names is the only mechanical check on the `esc()` rule.
-  The head script reads the platform before any stub can load, so expect one
-  harmless error in the page log.
-- **The preload bridge**: assert every `frost.<name>` used in the dashboard has
-  an entry in `src/preload.cts`.
-- **`forge.config.js`** can be imported and the maker instantiated the way
-  Forge does, to confirm the per-arch config resolves and the AUMID still
-  matches.
-- **`docs/download.html`**'s release parsing runs against a synthetic release
-  payload, which checks asset-name changes without cutting a release.
-- **`src/atomic-write.ts`**: run the built module over a scratch directory.
-  Cover an existing 0600 and 0640 (a preserved mode must not be narrowed by the
-  umask), a file that does not exist, and a path that is a **symlink** into
-  another directory — assert the link survives and the target changed.
-- **`src/aws-config.ts`**: the merge is pure and importable, so exercise it
-  with a throwaway script (stub the logging import). Include a CRLF case.
-- **`src/kubeconfig.ts`**: `mergeKubeconfig` is pure and exported, so exercise
-  it the same way and run a real `kubectl --kubeconfig` over the output. Point
-  `AWS_IAM_AUTHENTICATOR_PATH` at a stub that prints an `ExecCredential` and
-  kubectl walks the whole exec path with no AWS account. Cover an existing
-  config carrying an entry the old loader rejected — a context with no cluster.
-- **`src/schedule.ts`**: pure and electron-free, so its delay arithmetic and
-  `loginRetryAction()` can be exercised directly. The behaviour around it —
-  which refreshes are unattended, what an unattended one is allowed to put on
-  screen, when a retry fires — needs `dist/aws-sso.js` loaded against stubbed
-  `electron` (including `powerMonitor.getSystemIdleTime`), a faked SSO OIDC
-  client and a fake clock, driving a whole night in a second.
-
-Windows behaviour — Squirrel install and update events, the tray icon, toast
-notifications, the login item — needs a real Windows machine. CI proves the
-installer builds, not that it installs.
+Smoke-test the dashboard in Electron when changing its inline JavaScript.
+Verify the sandboxed preload still exposes every named dashboard method, the
+menu bar items appear and the dashboard receives state. Inspect packaged ZIPs
+and contents separately. Signing, notarization, and actual IdP behavior need
+the corresponding credentials, trust setup, and environment.

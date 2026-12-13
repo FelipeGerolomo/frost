@@ -5,11 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>Troubleshooting — Frost Documentation</title>
-  <meta name="description" content="Fixes for the problems that come up most with Frost — failed refreshes, missing notifications, hotkeys that don't register, kubectl auth errors and profiles that don't appear." />
+  <meta name="description" content="Fixes for the problems that come up most with Frost — failed refreshes, missing notifications, hotkeys that don't register, profiles that don't appear." />
   <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="../style.css" />
   <link rel="stylesheet" href="../docs.css" />
 </head>
@@ -24,9 +21,8 @@
     <nav class="site-nav">
       <a href="index.html">Docs</a>
       <a href="../index.html#profiles">Profiles</a>
-      <a href="../index.html#eks">EKS</a>
       <a href="../download.html">Download</a>
-      <a href="https://github.com/popen2/frost" target="_blank" rel="noopener" class="nav-github" aria-label="View on GitHub">
+      <a href="https://github.com/FelipeGerolomo/frost" target="_blank" rel="noopener" class="nav-github" aria-label="View on GitHub">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
           <path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.69 1.25 3.34.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.18 1.18.92-.26 1.91-.39 2.89-.39.98 0 1.97.13 2.89.39 2.2-1.49 3.18-1.18 3.18-1.18.62 1.58.23 2.75.11 3.04.74.8 1.18 1.83 1.18 3.09 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.05.78 2.13v3.16c0 .31.21.68.8.56C20.21 21.39 23.5 17.08 23.5 12 23.5 5.73 18.27.5 12 .5z"/>
         </svg>
@@ -150,8 +146,6 @@
       <h2 id="notifications">Notifications never arrive</h2>
       <ul>
         <li>Press <strong>Test</strong> on the Behavior page. On macOS, the first notification triggers the permission prompt — allow it. If you dismissed it earlier, enable Frost under <em>System Settings → Notifications</em>.</li>
-        <li>On Windows, check Focus assist / Do not disturb, and that Frost is allowed to send notifications.</li>
-        <li>On Linux, notification support depends on your desktop's notification daemon.</li>
       </ul>
 
       <h2 id="hotkey">The hotkey does nothing</h2>
@@ -194,87 +188,19 @@
         region. <a href="profiles.html">Profile names →</a>
       </p>
 
-      <h2 id="kubectl">kubectl cannot reach a cluster</h2>
-
-      <h4>Contexts you did not get from Frost disappeared after a refresh</h4>
-      <p>
-        Versions up to v0.3.2 merged into <code>~/.kube/config</code> through a
-        parser that rejected the whole file over one entry it did not like — most
-        often a context with no cluster, which is what
-        <code>kubectl config set-context <em>name</em> --namespace=<em>ns</em></code>
-        writes. The rejection was swallowed, and the file was then written from
-        what little had loaded, taking your users, your contexts and your
-        <code>current-context</code> with it. <code>kubectl</code> falls back to
-        <code>localhost:8080</code> with no current context, which is the
-        "connection to the server localhost:8080 was refused" you are probably
-        looking at.
-      </p>
-      <p>
-        Later versions edit the file in place and leave one they cannot parse
-        alone. There is nothing to recover from Frost — it keeps no copy — so
-        rebuild the entries you lost (<code>aws eks update-kubeconfig</code> for
-        EKS clusters you reach another way, or your provider's own command) and
-        run a refresh; Frost's own contexts come back on their own.
-      </p>
-
-      <h4>"executable … not found" or a path error</h4>
-      <p>
-        The kubeconfig entry points at the authenticator inside the Frost
-        application. If Frost moved — or, on Windows, was updated into a new
-        versioned directory — run a refresh; entries are rewritten with the
-        current path. <a href="authenticator.html#where">Authenticator →</a>
-      </p>
-
-      <h4>"You must be logged in to the server (Unauthorized)"</h4>
-      <p>
-        The token was produced but the cluster does not recognise the IAM
-        principal. That mapping lives in the cluster (EKS access entries or the
-        <code>aws-auth</code> ConfigMap) and has to be granted there. Check you
-        are using the context for the permission set that was actually granted
-        access — the context name usually carries it.
-      </p>
-
-      <h4>"ExpiredToken" from the authenticator</h4>
-      <p>
-        The underlying SSO session has expired and has not been refreshed. Run a
-        refresh from the tray; <code>kubectl</code> picks the new token up on its
-        next call.
-      </p>
-
-      <h2 id="eks">No EKS clusters were found</h2>
-      <ul>
-        <li>Open the EKS step of the last run: it lists what was found per region and how many regions returned access errors. Errors everywhere usually means the profiles genuinely have no EKS permissions.</li>
-        <li>The region list comes from <code>ec2:DescribeRegions</code> with the first generated profile. If that call fails, the scan has nothing to iterate over.</li>
-        <li>Clusters are only added when <code>eks:DescribeCluster</code> succeeds — listing alone is not enough.</li>
-        <li>Clusters that disappear from AWS are not removed from your kubeconfig; delete stale contexts with <code>kubectl config delete-context</code>.</li>
-      </ul>
-
-      <h2 id="linux">Linux-specific</h2>
-      <ul>
-        <li><strong>"OS keyring unavailable" in the log.</strong> Frost encrypts the stored token and client secret through libsecret or kwallet. On a headless or keyring-less machine there is nowhere to keep the key, so it stores them as earlier versions did and warns once. Installing a keyring your desktop session unlocks — <code>gnome-keyring</code>, <code>kwallet</code> — restores encryption at the next write. <a href="security.html#encryption">Security &amp; privacy →</a></li>
-        <li><strong>No tray icon.</strong> Some desktops need an AppIndicator extension before Electron's tray appears. <a href="platforms.html#linux">Platforms →</a></li>
-      </ul>
-
-      <h2 id="windows">Windows-specific</h2>
-      <ul>
-        <li><strong>SmartScreen warns on the installer.</strong> Expected — the builds are unsigned. Choose <em>More info</em> → <em>Run anyway</em>. <a href="platforms.html#windows">Platforms →</a></li>
-        <li><strong>A refresh fails writing <code>~/.aws/config</code>.</strong> Windows refuses to replace the file while another process holds it open. The write retries briefly on its own; if it still fails, close whatever is holding the file (an AWS CLI command, an editor, an antivirus scan) and refresh again.</li>
-        <li><strong>Two tray icons.</strong> Should not happen — Frost only allows one instance. If it does, quit both and relaunch once.</li>
-      </ul>
-
       <h2 id="reset">Starting over</h2>
       <p>
         If Frost is in a state you cannot explain: quit it, delete its
         configuration file (<a href="files.html">paths here</a>) and start it
         again. That clears the token, the OAuth client registration, the
         discovered inventory and the run history, and leaves your
-        <code>~/.aws/config</code> and <code>~/.kube/config</code> as they are.
+        <code>~/.aws/config</code> as they are.
         You will need to enter your start URL and region again.
       </p>
 
       <h2 id="issues">Still stuck</h2>
       <p>
-        <a href="https://github.com/popen2/frost/issues" target="_blank" rel="noopener">Open an issue</a>
+        <a href="https://github.com/FelipeGerolomo/frost/issues" target="_blank" rel="noopener">Open an issue</a>
         with the failing step from the Activity page, the error text, the relevant
         log lines and the version from the log banner. Account names and ids do
         appear in logs — review what you paste.
@@ -293,8 +219,8 @@
       <div class="footer-links">
         <a href="index.html">Docs</a>
         <a href="../download.html">Download</a>
-        <a href="https://github.com/popen2/frost" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/popen2/frost/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/FelipeGerolomo/frost" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/FelipeGerolomo/frost/issues" target="_blank" rel="noopener">Issues</a>
         <a href="https://github.com/popen2/frost/blob/main/LICENSE" target="_blank" rel="noopener">Apache 2.0</a>
       </div>
       <div class="footer-meta">
