@@ -30,8 +30,6 @@ const frost = {
         ipcRenderer.on("state-updated", (_event, state) => callback(state));
     },
 
-    /** The dashboard renders hotkeys and window chrome per platform. */
-    platform: process.platform,
 };
 
 contextBridge.exposeInMainWorld("frost", frost);

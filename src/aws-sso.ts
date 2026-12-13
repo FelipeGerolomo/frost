@@ -559,7 +559,7 @@ async function getNewToken(
             // behind it would come too late. The dock can catch up after.
             window.show();
             window.focus();
-            if (app.dock) app.dock.show();
+            app.dock?.show();
         } catch (err) {
             log.error(
                 "[getNewToken] Could not show the login window: %s",
@@ -693,7 +693,7 @@ async function getNewToken(
             await openInBrowser();
         } else {
             log.debug("[getNewToken] Opening login window (silent=%s)", silent);
-            if (!silent && app.dock) await app.dock.show();
+            if (!silent) await app.dock?.show();
 
             window = new BrowserWindow({
                 width: 550,
