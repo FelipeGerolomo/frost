@@ -1,6 +1,5 @@
 import { app, globalShortcut, Notification } from "electron";
 import log from "electron-log/main";
-import { updateElectronApp } from "update-electron-app";
 import { updateTrayIcon } from "./tray.js";
 import {
     setNextTokenRefresh,
@@ -104,10 +103,6 @@ async function main() {
 
     pruneHistory();
     sweepOldLogs();
-
-    updateElectronApp({
-        logger: log,
-    });
 
     await app.whenReady();
     log.debug("[main] App ready");

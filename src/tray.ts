@@ -1,6 +1,6 @@
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { app, shell, Menu, Tray } from "electron";
+import { app, Menu, Tray } from "electron";
 import log from "electron-log/main";
 import moment from "moment";
 import { config } from "./config.js";
@@ -116,12 +116,6 @@ export function updateTrayIcon(onOpenDashboard?: () => void) {
         },
         {
             type: "separator",
-        },
-        {
-            label: "About Frost",
-            click() {
-                shell.openExternal("https://popen2.github.io/frost/");
-            },
         },
         {
             label: "Quit",
